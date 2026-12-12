@@ -1,153 +1,140 @@
 # FitTrack
 
-A personal fitness tracking web app built with React, TypeScript, Vite, Supabase and Recharts.
+A personal fitness tracker. It covers workouts (set by set, with personal records), nutrition, body measurements, progress photos and daily habits. It's built with React, TypeScript, Vite, Supabase and Recharts.
 
-## Included in this MVP
+All data is stored in Supabase PostgreSQL and protected by Row Level Security, so each signed-in user can only read and change their own records. Progress photos are kept in a private Storage bucket and shown through signed links that expire after an hour.
 
-- Supabase email/password authentication
-- Personal profile and daily calorie/macronutrient goals
-- Workout session logging and history
-- Food diary with calories, protein, carbohydrates and fat
-- Dated body weight and body measurements
-- Daily water, sleep and steps tracking
-- Dashboard with live summaries and weight trend chart
-- PostgreSQL Row Level Security policies
-- Private Supabase Storage bucket and access policies for progress photos (photo upload UI is a follow-up, not currently wired in this MVP)
+## Features
 
-## 1. Requirements
+| Area | What you can do |
+|---|---|
+| **Dashboard** | See current weight, starting weight, weight change, workouts in the period and this week, today's calories, protein and water, and average sleep. Charts show weight, workout frequency, training volume, calorie intake and macro split. Recent workouts, food, measurements and photos are listed. Filter by 7, 30 or 90 days, or a custom range. |
+| **Workouts** | Create, edit and delete workouts (name, type, date, duration, notes). Add several exercises and log each set's weight, reps and whether it was done. Save progress and come back to an unfinished workout later, then mark it complete. Browse history with date and status filters. |
+| **Exercise catalogue** | 15 built-in exercises (muscle group, equipment, category, description, instructions), plus your own custom exercises. |
+| **Personal records** | Max weight, previous best, max reps, estimated one-rep max (Epley formula, 1–12 reps) and last session, each with its date. Only completed sets with at least one rep count. |
+| **Workout analytics** | Total workouts, this week, total volume (weight × reps over completed sets) and average duration. Weekly and monthly trends, sets per muscle group, and per-exercise performance history. |
+| **Nutrition** | Breakfast, lunch, snacks and dinner entries: food name, serving size and unit, calories, protein, carbs, fat, date and time. Add, edit and delete. Daily totals, remaining calories against your goal, a 7-day overview and macro split. |
+| **Body progress** | Weight, height, chest, waist, hips, arm, thigh, neck and body fat %. Add, edit and delete entries (one per date). History table, weight chart, latest-vs-previous comparison, and BMI (shown only when both height and weight are known). |
+| **Progress photos** | Upload JPG, PNG or WebP files up to 5 MB, with a progress bar. Add a date and notes, browse a gallery with a date filter, view photos full size and delete them. |
+| **Habits** | Water, sleep and steps for each day, with notes. Quick water buttons, your own targets, a daily completion percentage, a weekly chart and history. Only one entry is kept per day. |
+| **Profile & Settings** | Nutrition and habit goals, goal weight, password change, and a JSON export of your data. |
 
-- Node.js 20.19+ or 22.12+
-- npm
-- A Supabase account
+## Tech stack
 
-Check your versions:
+React 18 · TypeScript (strict) · Vite 6 · Tailwind CSS 4 (imported; components are styled in `src/styles.css`) · Supabase (Auth, PostgreSQL, Storage) · Recharts · Lucide React · date-fns · Vitest
 
-```bash
-node -v
-npm -v
+## Folder structure
+
+```
+src/
+  App.tsx                  Sign-in gate, data provider, routing between pages
+  main.tsx                 Entry point
+  supabase.ts              Supabase client and configuration checks
+  types.ts                 Shared domain types
+  styles.css               Light theme design system
+  components/
+    common/                Card, Metric, Field, Tabs, Modal, ConfirmDialog, Charts, RangeFilter, ErrorBoundary
+    layout/                Sidebar and top bar
+    workouts/              Workout editor, forms, exercise picker and catalogue, analytics
+    progress/              Photo upload and gallery
+  pages/                   Dashboard, Workouts, Nutrition, Body, Habits, Profile/Settings, Auth
+  hooks/                   useAuth, useData (shared data store), useToast, useAction, useRoute, useSignedUrls
+  services/                All Supabase queries (fitness, workouts, photos) and error mapping
+  utils/                   Pure business logic: workout stats and PRs, metrics, validation, formatting
+  __tests__/               Unit tests for the business logic
+supabase/
+  schema.sql               Migration 001: base tables, RLS, private photo bucket
+  migrations/
+    002_complete_fittrack.sql   Exercises, sets, new columns, RLS, atomic save function
+  verify.sql               Read-only checks for the setup
+scripts/
+  integration-test.mjs     Live end-to-end test against your Supabase project
+vercel.json                SPA rewrites and caching/security headers
 ```
 
-## 2. Create Supabase project
+## Local installation
 
-1. Open https://supabase.com/dashboard and create a project.
-2. Save the database password securely.
-3. Open **SQL Editor**.
-4. Open `supabase/schema.sql` from this project, paste the entire file and run it.
-5. Go to **Project Settings → API** and copy:
-   - Project URL
-   - anon / publishable key
-
-Do not use the `service_role` key in the browser.
-
-## 3. Configure environment
-
-From the project folder:
+You need Node.js 20.19+ or 22.12+, npm, and a Supabase project.
 
 ```bash
-cp .env.example .env
+git clone https://github.com/yasvanth3103/FitTrack.git
+cd FitTrack
+npm install
+cp .env.example .env    # then fill in the two values below
 ```
 
-Fill `.env`:
+## Environment setup
+
+`.env` (git-ignored):
 
 ```env
 VITE_SUPABASE_URL=https://YOUR_PROJECT_ID.supabase.co
-VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY
+VITE_SUPABASE_ANON_KEY=sb_publishable_...
 ```
 
-Restart Vite after changing environment variables.
+Find both values in Supabase under **Project Settings → API Keys**. Use the **publishable** key (`sb_publishable_…`) or the legacy `anon` key.
 
-## 4. Install and run
+> **Never** use a secret key (`sb_secret_…`) or the `service_role` key here. Every `VITE_*` value is built into the JavaScript that browsers download. If you use one by mistake, FitTrack shows a configuration error instead of loading.
+
+## Supabase setup and database migrations
+
+Run these in **Supabase Dashboard → SQL Editor**, in order. Paste each whole file and click **Run**:
+
+1. `supabase/schema.sql`: base tables, RLS and the private `fittrack-progress` bucket. Skip this if you've already run it.
+2. `supabase/migrations/002_complete_fittrack.sql`: the workout tracker, exercise catalogue, new columns and photo metadata.
+
+Both scripts only add things and are safe to run more than once. They never drop tables or delete rows. Afterwards you can run `supabase/verify.sql`, which changes nothing, to check that RLS, policies, the bucket and the seeded exercises are in place.
+
+**Authentication settings** (Dashboard → Authentication → URL Configuration):
+
+- **Site URL:** your production URL, for example `https://fittrack.vercel.app`.
+- **Redirect URLs:** add `http://localhost:5173` and your production URL. Email confirmation links return here.
+
+## Local development
 
 ```bash
-npm install
-npm run dev
+npm run dev               # start the app at http://localhost:5173
+npm run typecheck         # TypeScript checks
+npm test                  # unit tests (Vitest)
+npm run build             # production build into dist/
+npm run preview           # serve the production build locally
+npm run test:integration  # live end-to-end test against your Supabase project (see below)
 ```
 
-Open the local URL printed by Vite, usually http://localhost:5173.
+### Live integration test
 
-## 5. Create your account
+`scripts/integration-test.mjs` signs in with real test accounts and runs every workflow against your project:
 
-1. Choose **Create an account**.
-2. Register with your email and a strong password.
-3. If email confirmation is enabled, confirm the email before signing in.
-4. Open **Profile & goals** and set your name, target weight and nutrition targets.
-5. Start logging workouts, meals, measurements and habits.
+- **Workouts:** create, save sets, edit, complete, and check personal records.
+- **Nutrition, measurements and habits:** add, edit, delete and check totals.
+- **Photos:** upload, signed URL, privacy and delete.
+- **Isolation:** checks that a second user can't reach the first user's data.
 
-For a personal project, keep email confirmation enabled. If you temporarily disable it for local testing, turn it back on before production.
+It uses only the publishable key, and it tags and deletes everything it creates.
 
-## 6. Test before deployment
+1. Create two confirmed test accounts.
+2. Create a file called `.env.test.local`. It is git-ignored.
+   ```env
+   FITTRACK_TEST_EMAIL=test1@example.com
+   FITTRACK_TEST_PASSWORD=...
+   FITTRACK_TEST_EMAIL_2=test2@example.com
+   FITTRACK_TEST_PASSWORD_2=...
+   ```
+3. Run `npm run test:integration`.
 
-```bash
-npm run typecheck
-npm run build
-npm run preview
-```
+## Production deployment (Vercel)
 
-Manual acceptance checklist:
+1. Push the repository to GitHub.
+2. In Vercel, go to **Add New → Project** and import the repository. It detects Vite automatically: the build command is `npm run build` and the output folder is `dist`.
+3. Under **Settings → Environment Variables**, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (the publishable key) for Production and Preview.
+4. Deploy.
+5. In Supabase, set the **Site URL** to the Vercel URL and add it to **Redirect URLs**.
 
-- [ ] New user can sign up and sign in.
-- [ ] User can sign out and sign back in.
-- [ ] Profile name and nutrition goals persist after refresh.
-- [ ] Workout session can be created and appears in history.
-- [ ] Food entry saves and updates daily calorie/macronutrient totals.
-- [ ] Food from a different date does not count toward today's totals.
-- [ ] Body measurement can be saved for a date.
-- [ ] Saving another measurement on the same date updates that date's entry rather than creating a duplicate.
-- [ ] Weight chart uses saved dated measurements.
-- [ ] Habit record can be saved and edited for a date.
-- [ ] Mobile navigation works at narrow widths.
-- [ ] A second test account cannot read the first account's rows (verify with two accounts).
+`vercel.json` sends every route to `index.html`, so refreshes and deep links work (the app uses `#/page` URLs). It also sets long-term caching for hashed assets and basic security headers.
 
-### RLS isolation test
+## Security notes
 
-Create two test accounts. Add one food entry under account A. Sign out and sign in as account B. Account B should see no rows from account A. Also verify in Supabase SQL Editor using the authenticated API/session rather than the service-role key; service-role access bypasses RLS.
-
-## 7. Deploy to Vercel
-
-1. Push this project to a private GitHub repository.
-2. In Vercel, choose **Add New → Project** and import the repository.
-3. Framework preset: **Vite**.
-4. Build command: `npm run build`.
-5. Output directory: `dist`.
-6. Add environment variables:
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY`
-7. Deploy.
-8. In Supabase → Authentication → URL Configuration:
-   - Set Site URL to your deployed Vercel URL.
-   - Add the Vercel URL to Redirect URLs.
-9. Test sign-in, sign-out and a fresh data entry on the deployed website.
-
-## Data model
-
-| Table | Purpose |
-|---|---|
-| profiles | User profile and daily targets |
-| workout_sessions | Dated workout sessions |
-| food_entries | Dated meal and nutrition entries |
-| body_measurements | Weight and body measurements |
-| daily_habits | Water, sleep and step totals |
-| progress_photos | Private image metadata and storage path |
-
-All user tables have Row Level Security enabled. User-owned rows are scoped to `auth.uid()`.
-
-## Scope boundaries
-
-This release intentionally does not include:
-- Food database / barcode scanning / automatic nutrition lookup
-- Exercise catalogue, set-by-set workout logging or personal records
-- Wearable integrations
-- AI coaching or diet generation
-- Social features
-- Progress-photo upload/gallery UI (private bucket and metadata table are prepared)
-
-These are not blockers for the stated MVP. Avoid adding them before the core application is deployed and tested.
-
-## Troubleshooting
-
-- **“Missing Supabase environment variables”**: check `.env` is in the project root and restart `npm run dev`.
-- **Invalid API key**: use the project anon/publishable key, not the service-role key.
-- **Email confirmation**: check your inbox and Supabase Auth settings.
-- **Table not found**: run `supabase/schema.sql` in the correct Supabase project.
-- **Permission denied / RLS**: confirm you are signed in and the SQL policies ran successfully.
-- **Vercel deployed but auth fails**: check the production environment variables and Supabase redirect URL allowlist.
+- RLS is enabled on every user-owned table, with select, insert, update and delete policies scoped to `auth.uid()`.
+- Child rows (workout exercises and sets) are also checked against the parent's owner, so a user can't attach rows to someone else's workout.
+- Workout saves go through `save_workout_exercises`. It's a `SECURITY INVOKER` function, so RLS still applies, and it runs in a single transaction, so a save either fully succeeds or changes nothing.
+- Photos are stored under `{user_id}/…` in a private bucket. Storage policies restrict reading, uploading and deleting to the owner's folder.

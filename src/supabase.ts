@@ -31,3 +31,6 @@ if (!configError) {
 export const supabaseConfigError = configError;
 export const isSupabaseConfigured = client !== null;
 export const supabase = client;
+/** Public project URL and publishable key (safe for the browser). */
+export const supabaseUrl = (url ?? "").replace(/\/$/, "");
+export const supabasePublishableKey = anonKey ?? "";
